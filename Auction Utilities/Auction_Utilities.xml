@@ -12,7 +12,7 @@
    save_state="y"
    date_written="2016-03-29 14:40:46"
    requires="4.98"
-   version="4.0"
+   version="4.2"
    >
 <description trim="y">
 <![CDATA[
@@ -37,8 +37,8 @@ Game filter... (in the window) opens a panel: pick any number of choices, or typ
 more, as in "help ifilter"). It stays on for Refresh and automatic refresh until cleared. Typing lbid -f or
 market filter does the same.
 
-In the window: the Buyout column and filter show which items can be bought outright (a * before the currency
-in the game's list). Click a column heading to sort, click a row for the item's details, right-click a row for bid,
+In the window: a red * before the currency in the Type column (and the Buyout filter) marks items that can be
+bought outright. Last bid is in green when you are the high bidder. Click a column heading to sort, click a row for the item's details, right-click a row for bid,
 proxy bid and watch. The mouse wheel scrolls. Right-click the window itself for bring to front and send to back.
 Every bid made from the window is confirmed first, with the amount written out in full.
 ]]>
@@ -519,7 +519,7 @@ end
 -- Drawing
 ---------------------------------------------------------------------------
 local FILTERS = { { "all", "All" }, { "soon", "Ending soon" }, { "nobids", "No bids" }, { "showcase", "Showcase" }, { "buyout", "Buyout" }, { "watched", "Watched" }, { "mine", "High bidder" } }
-local COLS = { { "num", "Num", "*000000" }, { "name", "Item" }, { "lvl", "Lvl", "000" }, { "bid", "Last bid", "0,000,000,000 Gold *" }, { "buyable", "Buyout", "Yes" }, { "bids", "Bids", "000" }, { "ends", "Time left", "0d 00:00:00" } }
+local COLS = { { "num", "Num", "*000000" }, { "name", "Item" }, { "lvl", "Lvl", "000", true }, { "cur", "Type", "*Gold" }, { "bid", "Last bid", "99,999,999,999", true }, { "bids", "Bids", "000", true }, { "ends", "Time left", "0d 00:00:00" } }
 
 local function shown()
   local out, q = {}, view.search:lower()
@@ -539,7 +539,7 @@ local function shown()
     if a.showcase ~= b.showcase then return a.showcase end
     local x, y = a[key], b[key]
     if key == "name" then x, y = x:lower(), y:lower() end
-    if key == "buyable" then x, y = x and 0 or 1, y and 0 or 1 end      -- ascending: the ones with a buyout first
+    if key == "cur" then x, y = a.cur .. (a.buyable and 0 or 1), b.cur .. (b.buyable and 0 or 1) end      -- by type, the ones with a buyout first
     if x == y then return a.num < b.num end
     if desc then return x > y end
     return x < y
@@ -599,7 +599,8 @@ local function drawMarket(P, x, y, right, bottom)
   for i, c in ipairs(COLS) do
     colx[i] = cx
     local mark = view.sort == c[1] and (view.desc and " v" or " ^") or ""
-    text(FONT_B, c[2] .. mark, cx + 2, y, view.sort == c[1] and P.gold or P.muted, right)
+    local head = c[2] .. mark
+    text(FONT_B, head, c[4] and (cx + widths[i] - 6 - tw(FONT_B, head)) or (cx + 2), y, view.sort == c[1] and P.gold or P.muted, right)
     hotspot("h_" .. c[1], cx, y, math.min(right, cx + widths[i]), y + lh, "AU_sort", "Sort by " .. c[2]:lower(), true)
     cx = cx + widths[i]
   end
@@ -634,15 +635,17 @@ local function drawMarket(P, x, y, right, bottom)
       nx = nx + WindowText(WIN, FONT, r.t, nx, ry + 1, limit, 0, r.c, false)
     end
     if not it.runs or #it.runs == 0 then text(FONT, it.name, nx, ry + 1, P.text, limit) end
-    text(FONT, tostring(it.lvl), colx[3] + 2 + math.max(0, tw(FONT, "000") - tw(FONT, tostring(it.lvl))), ry + 1, P.text)      -- right-aligned
-    local money = commas(it.bid) .. " " .. it.cur .. (it.mine and " *" or "")
-    text(it.mine and FONT_B or FONT, money, colx[4] + 2, ry + 1, it.mine and P.green or P.gold)
-    if it.buyable then text(FONT_B, "Yes", colx[5] + 2, ry + 1, P.blue) end
-    text(FONT, tostring(it.bids), colx[6] + 2, ry + 1, it.bids == 0 and P.muted or P.text)
+    local function num(i, s, font, c) text(font, s, colx[i] + widths[i] - 6 - tw(font, s), ry + 1, c) end      -- numbers line up on their right edge
+    num(3, tostring(it.lvl), FONT, P.text)
+    local tx = colx[4] + 2
+    if it.buyable then text(FONT_B, "*", tx, ry + 1, P.red) end          -- a red * before the type marks a buyout
+    text(FONT, it.cur, tx + tw(FONT_B, "*"), ry + 1, P.text)
+    num(5, commas(it.bid), it.mine and FONT_B or FONT, it.mine and P.green or P.gold)
+    num(6, tostring(it.bids), FONT, it.bids == 0 and P.muted or P.text)
     local s = it.ends - os.time()
     text(FONT, leftText(it.ends), colx[7] + 2, ry + 1, s <= 600 and P.red or (s <= 3600 and P.gold or P.text), right - sbw)
     hotspot("row" .. i, x, ry, right - sbw, ry + rowH, "AU_row",
-      it.name .. "\n" .. commas(it.bid) .. " " .. it.cur .. ", " .. it.bids .. " bid(s)" .. (it.buyable and ", has buyout" or "") .. (it.mine and "\nYou are the high bidder" or "") .. "\nClick for details, right-click to bid or watch", true)
+      it.name .. "\n" .. commas(it.bid) .. " " .. it.cur .. ", " .. it.bids .. " bid(s)" .. (it.buyable and ", has buyout" or "") .. (it.mine and "\nYou are the high bidder (shown in green)" or "") .. "\nClick for details, right-click to bid or watch", true)
     WindowScrollwheelHandler(WIN, "row" .. i, "AU_wheel")
   end
   if #list == 0 then text(FONT, listAt == 0 and "No list yet. Click Refresh." or "Nothing matches.", x + PAD, listTop + 4, P.muted) end
@@ -1062,7 +1065,7 @@ function au_typedHistory(n, line, wc) if popupOn() then au_history(wc[1]) else S
 ---------------------------------------------------------------------------
 -- Updating: only to a newer, complete copy of this plugin, and only after the current file is backed up
 ---------------------------------------------------------------------------
-local UPDATE_URL = "https://raw.githubusercontent.com/AardCrowley/Aardwolf-Scripts/master/Auction_Utilities/Auction_Utilities.xml"
+local UPDATE_URL = "https://raw.githubusercontent.com/AardCrowley/Aardwolf-Scripts-Revamped/main/Auction Utilities/Auction_Utilities.xml"
 local updating = false
 -- nil and a reason unless the download is a whole, working copy of this plugin
 local function checkDownload(page)
