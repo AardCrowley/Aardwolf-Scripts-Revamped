@@ -1,0 +1,1381 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!DOCTYPE muclient>
+<!--
+  Consider Window, maintained by Crowley. Built on the work of Blainer (original), Strazor, Kobus, Athlau and others, from
+  https://github.com/Shindo-Aardwolf/Mushclient-Consider and the Gammon forum examples it was copied from.
+
+  3.2: themed window with buttons, scrolling and a row menu; rewritten script with many fixes; uses and edits the
+  keywords in Search and Destroy's database (SnDdb.db) when there is one.
+-->
+<muclient>
+<plugin
+   name="Aardwolf_Consider_Window"
+   author="Crowley"
+   id="584807a32cf46af04a1bece3"
+   language="Lua"
+   purpose="The mobs in the room, rated by consider, clickable to attack."
+   save_state="y"
+   date_written="2009-08-14 06:12:14"
+   requires="4.90"
+   version="3.2"
+   >
+<description trim="y">
+<![CDATA[
+Consider Window: lists what "consider all" says about the room. Click a mob to attack it, right-click it for more.
+
+  conw                      read the room again
+  conw help                 opens the help window: every command, the colors and marks, and the mouse
+  <num> [command]           use the default command (or another) on mob number <num>
+  0                         the same as conwall
+  conw <command>            set the default command, for example: conw backstab
+  conwall [n]               the default command on the mobs that pass the filters, up to n or your limit
+  conwall options           show the filters; conw help lists how to change them
+
+If SnDdb.db (Search and Destroy) is in the MUSHclient folder, its keywords are used, and can be changed by
+right-clicking a mob.
+]]>
+</description>
+</plugin>
+
+<triggers>
+  <trigger enabled="y" regexp="y" omit_from_output="y" match="^\{roomchars\}$" script="cw_roomStart" sequence="100"/>
+  <trigger enabled="n" regexp="y" group="cw_room" match="^(.*)$" script="cw_roomLine" keep_evaluating="y" sequence="90"/>
+  <trigger enabled="n" regexp="y" omit_from_output="y" group="cw_room" match="^\{/roomchars\}$" script="cw_roomEnd" keep_evaluating="y" sequence="80"/>
+
+  <!-- consider's answers: one trigger per message, named for the level range it means -->
+  <trigger enabled="n" regexp="y" group="cw_consider" name="cw_c01" match="^(\(.+\) ?)?You would stomp (.+) into the ground\.$" omit_from_output="y" keep_evaluating="y" script="cw_considerLine" sequence="100"/>
+  <trigger enabled="n" regexp="y" group="cw_consider" name="cw_c02" match="^(\(.+\) ?)?(.+) would be easy, but is it even worth the work out\?$" omit_from_output="y" keep_evaluating="y" script="cw_considerLine" sequence="100"/>
+  <trigger enabled="n" regexp="y" group="cw_consider" name="cw_c03" match="^(\(.+\) ?)?No Problem! (.+) is weak compared to you\.$" omit_from_output="y" keep_evaluating="y" script="cw_considerLine" sequence="100"/>
+  <trigger enabled="n" regexp="y" group="cw_consider" name="cw_c04" match="^(\(.+\) ?)?(.+) looks a little worried about the idea\.$" omit_from_output="y" keep_evaluating="y" script="cw_considerLine" sequence="100"/>
+  <trigger enabled="n" regexp="y" group="cw_consider" name="cw_c05" match="^(\(.+\) ?)?(.+) should be a fair fight!$" omit_from_output="y" keep_evaluating="y" script="cw_considerLine" sequence="100"/>
+  <trigger enabled="n" regexp="y" group="cw_consider" name="cw_c06" match="^(\(.+\) ?)?(.+) snickers nervously\.$" omit_from_output="y" keep_evaluating="y" script="cw_considerLine" sequence="100"/>
+  <trigger enabled="n" regexp="y" group="cw_consider" name="cw_c07" match="^(\(.+\) ?)?(.+) chuckles at the thought of you fighting" omit_from_output="y" keep_evaluating="y" script="cw_considerLine" sequence="100"/>
+  <trigger enabled="n" regexp="y" group="cw_consider" name="cw_c08" match="^(\(.+\) ?)?Best run away from (.+) while you can!$" omit_from_output="y" keep_evaluating="y" script="cw_considerLine" sequence="100"/>
+  <trigger enabled="n" regexp="y" group="cw_consider" name="cw_c09" match="^(\(.+\) ?)?Challenging (.+) would be either very brave or very stupid\.$" omit_from_output="y" keep_evaluating="y" script="cw_considerLine" sequence="100"/>
+  <trigger enabled="n" regexp="y" group="cw_consider" name="cw_c10" match="^(\(.+\) ?)?(.+) would crush you like a bug!$" omit_from_output="y" keep_evaluating="y" script="cw_considerLine" sequence="100"/>
+  <trigger enabled="n" regexp="y" group="cw_consider" name="cw_c11" match="^(\(.+\) ?)?(.+) would dance on your grave!$" omit_from_output="y" keep_evaluating="y" script="cw_considerLine" sequence="100"/>
+  <trigger enabled="n" regexp="y" group="cw_consider" name="cw_c12" match="^(\(.+\) ?)?(.+) says 'BEGONE FROM MY SIGHT unworthy!'$" omit_from_output="y" keep_evaluating="y" script="cw_considerLine" sequence="100"/>
+  <trigger enabled="n" regexp="y" group="cw_consider" name="cw_c13" match="^(\(.+\) ?)?You would be completely annihilated by (.+)!$" omit_from_output="y" keep_evaluating="y" script="cw_considerLine" sequence="100"/>
+
+  <!-- consider answers that add nothing to the list are only hidden -->
+  <trigger enabled="n" regexp="y" group="cw_consider" omit_from_output="y" sequence="100" match="^(?:You see no one here but yourself!|.+ would smite you for killing .+!|.+ would not approve of you killing .+!|.+ has divine protection\.|.+ has already been challenged\.|If you killed .+, who would serve.*|Strange forces prevent violence here\.)$"/>
+  <trigger enabled="n" regexp="y" group="cw_consider" omit_from_output="y" sequence="1" match="^\{consider_end\}$" script="cw_considerEnd"/>
+
+  <!-- automatic consider -->
+  <trigger enabled="n" regexp="y" group="cw_auto_kill" match="^You have set your character to receive no experience points!$" keep_evaluating="y" script="cw_autoConsider" sequence="1"/>
+  <trigger enabled="n" regexp="y" group="cw_auto_kill" match="^You receive .+ experience points\.$" keep_evaluating="y" script="cw_autoConsider" sequence="1"/>
+  <trigger enabled="n" regexp="y" group="cw_auto_entry" match="^Your journey was broken by the need to defend yourself\.$" keep_evaluating="y" script="cw_autoConsider" sequence="2"/>
+
+  <!-- deaths -->
+  <trigger enabled="n" regexp="y" group="cw_track" match="^(.*) \w+ (?:is|are) DEAD!$" keep_evaluating="y" script="cw_kill" sequence="10"/>
+  <trigger enabled="n" regexp="y" group="cw_track" match="^(.*) (?:is|are) DEAD!!$" keep_evaluating="y" script="cw_kill" sequence="10"/>
+  <trigger enabled="n" regexp="y" group="cw_track" match="^The voice of god has cleansed (.*) eternally! \w+ is DEAD!$" script="cw_kill" sequence="1"/>
+  <trigger enabled="n" regexp="y" group="cw_track" match="^The mind force crushes (.*) into a bloody pulp! \w+ is DEAD!$" script="cw_kill" sequence="1"/>
+  <trigger enabled="n" regexp="y" group="cw_track" match="^(.*) (?:falls dead as \w+ mind is destroyed!!|howls as \w+ last spark of life is drained!!|turns deadly pale and collapses!!|screams in agony as the acid consumes \w+!!|is damned forever by the holy power!!|screams as the flames engulf \w+!!|is battered to death by the force of the water!|crumbles as \w+ is battered to death!!|smoulders as the lightning destroys \w+!!|is slain by a final .*!!)$" keep_evaluating="y" script="cw_kill" sequence="1"/>
+
+  <!-- coming and going; "appears in the room" also asks for a fresh consider when that is on -->
+  <trigger enabled="n" regexp="y" group="cw_track" match="^(.+) (?:skulks|swims|flies|hops|leaves|glides|jets|walks|dashes|slinks|crashes|lopes|floats|wanders|strides|scurries|stumbles|runs|skitters) (?:north|south|east|west|up|down)\.$" keep_evaluating="y" script="cw_left" sequence="5"/>
+  <trigger enabled="n" regexp="y" group="cw_track" match="^(.+) has fled!$" keep_evaluating="y" script="cw_left" sequence="5"/>
+  <trigger enabled="n" regexp="y" group="cw_track" match="^(.+) (?:skulks|swims|flies|arrives|glides|jets|walks|canters|charging|slinks|crashes|lopes|floats|wanders|strides|scurries|stumbles|runs|skitters) (?:in )?from (?:the )?(?:north|south|east|west|above|below)\.$" keep_evaluating="y" script="cw_came" sequence="5"/>
+  <trigger enabled="n" regexp="y" group="cw_track" match="^(?:With a thunderclap, )?(.+) appears in the room\.$" keep_evaluating="y" script="cw_came" sequence="5"/>
+  <trigger enabled="n" regexp="y" group="cw_auto_misc" match="^(?:.+ appears in the room\.|.+ has fled!)$" keep_evaluating="y" script="cw_autoConsider" sequence="6"/>
+</triggers>
+
+<aliases>
+  <alias enabled="y" regexp="y" ignore_case="y" match="^conw(?:\s+(.*?))?\s*$" script="cw_command" sequence="100"/>
+  <!-- the "<num> [command]" alias is added by the script, so that it can carry your prefix (conw prefix) -->
+  <alias enabled="y" regexp="y" ignore_case="y" match="^conwall(?:\s+(\d+))?\s*$" script="cw_all" sequence="99"/>
+  <alias enabled="y" regexp="y" ignore_case="y" match="^conwall\s+options(?:\s+(.*?))?\s*$" script="cw_allOptions" sequence="99"/>
+  <alias enabled="y" regexp="y" match="^conw_notify_attack\s+(.+)$" script="cw_notify" sequence="90"/>
+</aliases>
+
+<script>
+<![CDATA[
+-- Written for MUSHclient's Lua 5.1. Window style follows the Aardwolf package's themed windows.
+require "aard_register_z_on_create"        -- registers the window with the front/back order, like other package windows
+require "themed_miniwindows"
+require "gmcphelper"
+require "aardwolf_colors"
+require "serialize"
+require "var"
+
+local WIN = "ConsiderWindow" .. GetPluginID()
+local FONT, FONT_B, FONT_S = "cw_f", "cw_fb", "cw_fs"
+local PAD = 5
+local GMCP = "3e7dedbe37e44942dd46d264"
+local SND_WINKLE, SND_CROWLEY = "e50b1d08a0cfc0ee9c442001", "30000000537461726c696e67"
+
+-- what each consider message means; the key is the trigger's name
+local RANKS = {
+  cw_c01 = { "-20 and below", "gray", -300, -20 }, cw_c02 = { "-10 to -19", "darkgreen", -19, -10 },
+  cw_c03 = { "-5 to -9", "forestgreen", -9, -5 },  cw_c04 = { "-2 to -4", "chartreuse", -4, -2 },
+  cw_c05 = { "-1 to +1", "springgreen", -1, 1 },   cw_c06 = { "+2 to +4", "darkgoldenrod", 2, 4 },
+  cw_c07 = { "+5 to +9", "gold", 5, 9 },           cw_c08 = { "+10 to +15", "tomato", 10, 15 },
+  cw_c09 = { "+16 to +20", "crimson", 16, 20 },    cw_c10 = { "+21 to +30", "lightpink", 21, 30 },
+  cw_c11 = { "+31 to +40", "darkmagenta", 31, 40 }, cw_c12 = { "+41 to +50", "darkviolet", 41, 50 },
+  cw_c13 = { "+51 and above", "magenta", 51, 300 },
+}
+
+local mobs = {}                     -- in the order the game numbers them
+local notice                        -- shown instead of mobs ("Safe room")
+local pending                       -- consider in progress: { list, at, again }
+local attackSeq = 0
+local listRoom                      -- the room number the list belongs to
+local state = -1
+local inCombat, tagsSent = false, false
+local roomLines = 0
+local W                             -- themed window
+local ui = { top = 0, rows = {}, spots = {} }
+local lh = 14
+local drawing = false
+local ignore = { bootcamp = true }
+local opts = {}
+
+local function say(msg) ColourNote("silver", "", "[Consider] ", "white", "", msg) end
+local function info(msg) if opts.info then say(msg) end end
+local function warn(msg) if opts.errors then ColourNote("silver", "", "[Consider] ", "tomato", "", msg) end end
+local function flag(name, default) local v = tonumber(GetVariable(name)); if v == nil then return default end; return v == 1 end
+local function setFlag(name, v) SetVariable(name, v and "1" or "0") end
+local function room(path) return tostring(gmcp(path) or "") end
+
+---------------------------------------------------------------------------
+-- Settings
+---------------------------------------------------------------------------
+local DEFAULTS = { skip_evil = false, skip_good = false, skip_neutral = false, skip_sanctuary = false, skip_align_auto = false,
+  min_level = -2, max_level = 20, aoe_command = "c ultrablast", min_aoe_count = 5, max_aoe_count = -1, max_room_count = 5 }
+local filters = {}
+
+local function loadTable(text)
+  local chunk = text and loadstring("return " .. text)
+  if not chunk then return nil end
+  setfenv(chunk, {})
+  local ok, t = pcall(chunk)
+  if ok and type(t) == "table" then return t end
+end
+local function saveFilters() var.config = serialize.save_simple(filters) end
+
+local function loadSettings()
+  local saved = loadTable(var.config) or {}
+  for k, v in pairs(DEFAULTS) do if saved[k] == nil then filters[k] = v else filters[k] = saved[k] end end
+  saveFilters()
+  opts.enabled = flag("conw_enabled", true)
+  opts.auto = flag("auto_consider", true)
+  opts.entry = flag("conw_entry", true)
+  opts.kill = flag("conw_kill", false)
+  opts.combatend = flag("conw_combatend", true)
+  opts.misc = flag("conw_misc", true)
+  opts.info = flag("conw_info_logs_on", false)
+  opts.errors = flag("conw_error_logs_on", true)
+  opts.flags = flag("conw_flags", true)
+  opts.fit = flag("conw_fit", true)
+  opts.command = GetVariable("default_command") or "kill"
+  opts.mode = GetVariable("conw_execute_mode") or "skill"
+  ignore = loadTable(GetVariable("conw_ignore_areas")) or { bootcamp = true }
+end
+local function saveSettings()
+  setFlag("conw_enabled", opts.enabled); setFlag("auto_consider", opts.auto); setFlag("conw_entry", opts.entry)
+  setFlag("conw_kill", opts.kill); setFlag("conw_combatend", opts.combatend); setFlag("conw_misc", opts.misc)
+  setFlag("conw_info_logs_on", opts.info); setFlag("conw_error_logs_on", opts.errors)
+  setFlag("conw_flags", opts.flags); setFlag("conw_fit", opts.fit)
+  SetVariable("default_command", opts.command); SetVariable("conw_execute_mode", opts.mode)
+  SetVariable("conw_ignore_areas", serialize.save_simple(ignore))
+  saveFilters()
+end
+
+-- "3" or, with a prefix, "cw3": an alias of yours named for a number can then keep working
+local function setNumberAlias()
+  local p = (GetVariable("conw_prefix") or ""):gsub("%W", "\\%0")
+  AddAlias("cw_num", "^" .. p .. "(\\d+)(?:\\s+(\\w+))?\\s*$", "",
+    alias_flag.Enabled + alias_flag.RegularExpression + alias_flag.IgnoreAliasCase + alias_flag.Replace + alias_flag.Temporary, "cw_number")
+end
+local function numberPrefix() return GetVariable("conw_prefix") or "" end
+
+local function configureTriggers()
+  local on = opts.enabled
+  EnableTriggerGroup("cw_auto_kill", on and opts.auto and opts.kill)
+  EnableTriggerGroup("cw_auto_entry", on and opts.auto and opts.entry)
+  EnableTriggerGroup("cw_auto_misc", on and opts.auto and opts.misc)
+  EnableTriggerGroup("cw_track", on)
+end
+
+---------------------------------------------------------------------------
+-- Names, keywords and numbering
+---------------------------------------------------------------------------
+local function stripName(name, zone)
+  local s = name
+  if zone == "citadel" then s = s:gsub(" prince of .*", ""):gsub(" princess of .*", ""):gsub(" archangel of .*", "") end
+  s = s:gsub("^[Aa]n? ", ""):gsub("^[Tt]he ", ""):gsub("'s ", " "):gsub("[%?!,\"%.]", " ")
+  local words = {}
+  local filler = { a = true, an = true, the = true, of = true, on = true, ["in"] = true, with = true, ["and"] = true, from = true }
+  for w in s:gmatch("%S+") do if not filler[w:lower()] then words[#words + 1] = w end end
+  return #words > 0 and table.concat(words, " ") or name
+end
+
+---------------------------------------------------------------------------
+-- Keywords saved in Search and Destroy's database, when SnDdb.db is in the MUSHclient folder. The file is never
+-- created here, and only written when you change a keyword.
+---------------------------------------------------------------------------
+local DB_FILE = GetInfo(66) .. "SnDdb.db"
+local saved = {}                    -- lower case mob name -> keyword, for the zone last read
+
+local function haveDb()
+  local f = io.open(DB_FILE, "rb")
+  if not f then return false end
+  f:close()
+  return sqlite3 ~= nil
+end
+local function quote(v) return "'" .. tostring(v):gsub("'", "''") .. "'" end
+
+-- runs fn on the open database and always closes it; returns false and a reason if anything went wrong
+local function withDb(fn)
+  if not haveDb() then return false, "SnDdb.db was not found in the MUSHclient folder" end
+  local db = sqlite3.open(DB_FILE)
+  if not db then return false, "SnDdb.db could not be opened" end
+  local ok, err = pcall(function()
+    db:busy_timeout(2000)
+    fn(db)
+  end)
+  db:close()
+  return ok, err
+end
+local function run(db, sql)
+  if db:exec(sql) ~= sqlite3.OK then error(db:errmsg(), 0) end
+end
+local function charId(db)
+  local who = room("char.base.name")
+  if who == "" then return nil end
+  local id
+  for r in db:nrows("SELECT id FROM characters WHERE name = " .. quote(who) .. " LIMIT 1") do id = r.id end   -- let it finish
+  return id
+end
+
+local function loadSaved(zone)
+  saved = {}
+  if zone == "" or not haveDb() then return end
+  local ok, err = withDb(function(db)
+    local cid = charId(db)
+    -- shared rows first, then this character's own, which win; of duplicates the newest counts
+    for r in db:nrows("SELECT mob_name, keyword, char_id FROM mob_keywords WHERE zone = " .. quote(zone)
+        .. " AND (char_id IS NULL" .. (cid and (" OR char_id = " .. cid) or "") .. ") ORDER BY char_id IS NOT NULL, rowid") do
+      saved[r.mob_name:lower()] = r.keyword
+    end
+  end)
+  if not ok then warn("Keywords could not be read from SnDdb.db: " .. tostring(err)) end
+  return ok
+end
+
+-- which row is in effect for this mob: the character's own one, else the shared one
+local function savedRow(zone, name)
+  local found
+  withDb(function(db)
+    local cid = charId(db)
+    for r in db:nrows("SELECT keyword, char_id FROM mob_keywords WHERE zone = " .. quote(zone) .. " AND mob_name = " .. quote(name)
+        .. " AND (char_id IS NULL" .. (cid and (" OR char_id = " .. cid) or "") .. ") ORDER BY char_id IS NOT NULL, rowid") do
+      found = { keyword = r.keyword, own = r.char_id ~= nil }
+    end
+  end)
+  return found
+end
+
+-- keyword "" forgets the row in effect, and only that one. Returns true when the database was changed.
+local function storeKeyword(zone, name, keyword)
+  local ok, err = withDb(function(db)
+    db:exec("PRAGMA foreign_keys = ON")
+    local cid = charId(db)
+    local known = false
+    for _ in db:nrows("SELECT 1 AS n FROM areas WHERE key = " .. quote(zone)) do known = true end
+    if keyword ~= "" and not known then error("Search and Destroy does not know the area '" .. zone .. "' yet", 0) end
+    local where = " WHERE zone = " .. quote(zone) .. " AND mob_name = " .. quote(name)
+    local own = false
+    if cid then for _ in db:nrows("SELECT 1 AS n FROM mob_keywords" .. where .. " AND char_id = " .. cid) do own = true end end
+    -- like Search and Destroy: shared by all characters, unless this one already has its own for this mob
+    local whose = own and ("char_id = " .. cid) or "char_id IS NULL"
+    run(db, "BEGIN IMMEDIATE")
+    local done, why = pcall(function()
+      run(db, "DELETE FROM mob_keywords" .. where .. " AND " .. whose)
+      if keyword ~= "" then
+        run(db, "INSERT INTO mob_keywords (char_id, zone, mob_name, keyword) VALUES (" .. (own and cid or "NULL") .. ", "
+          .. quote(zone) .. ", " .. quote(name) .. ", " .. quote(keyword) .. ")")
+      end
+      run(db, "COMMIT")
+    end)
+    if not done then db:exec("ROLLBACK"); error(why, 0) end
+  end)
+  if not ok then say("The keyword was not saved: " .. tostring(err)) end
+  return ok
+end
+
+local function keywordFor(name)
+  local zone = room("room.info.zone")
+  if GetPluginInfo(SND_WINKLE, 17) then
+    local _, old = CallPlugin(SND_WINKLE, "get_short_mob_name")
+    local _, kw = CallPlugin(SND_WINKLE, "IGuessMobNameNoBroadcast", name, zone)
+    CallPlugin(SND_WINKLE, "set_short_mob_name", old)
+    if type(kw) == "string" and kw ~= "" then return kw end
+  elseif GetPluginInfo(SND_CROWLEY, 17) then
+    local _, kw = CallPlugin(SND_CROWLEY, "gmkw", name, zone)
+    if type(kw) == "string" and kw ~= "" then return kw end
+  end
+  return stripName(name, zone)
+end
+
+local function words(s) local t = {}; for w in s:lower():gmatch("[^%s]+") do t[#t + 1] = w end; return t end
+-- would the game count "mob" when looking for this keyword? Every word of it has to start one of the mob's words.
+local function answersTo(mob, keyword)
+  local have = words(mob.keyword .. " " .. mob.name)
+  for _, k in ipairs(words(keyword)) do
+    local found = false
+    for _, h in ipairs(have) do if h:sub(1, #k) == k then found = true; break end end
+    if not found then return false end
+  end
+  return true
+end
+local function present(m) return not m.dead and not m.left end
+-- "2.guard" means the second mob still here that answers to "guard", whatever its full name is
+local function renumber()
+  for i, m in ipairs(mobs) do
+    local n = 1
+    for j = 1, i - 1 do if present(mobs[j]) and answersTo(mobs[j], m.keyword) then n = n + 1 end end
+    m.index = n
+  end
+end
+
+local function newMob(name, rank, flags, line)
+  return { name = name, keyword = saved[name:lower()] or keywordFor(name), index = 1, rank = rank, flags = flags or "", line = line,
+           dead = false, left = false, came = false, attacked = false, aimed = false, pct = 100, seq = 0 }
+end
+
+---------------------------------------------------------------------------
+-- Which mobs conwall takes
+---------------------------------------------------------------------------
+local function has(m, short, long) local f = m.flags:lower(); return f:find("(" .. short .. ")", 1, true) ~= nil or f:find("(" .. long .. " aura)", 1, true) ~= nil end
+local function evil(m) return has(m, "r", "red") end
+local function good(m) return has(m, "g", "golden") end
+local function sanc(m) return has(m, "w", "white") end
+
+local function manualAlign(key)
+  if (key == "skip_evil" or key == "skip_good") and filters.skip_align_auto then
+    filters.skip_align_auto = false
+    say("Skipping by your own alignment is now off.")
+  end
+end
+local function autoAlign()
+  if not filters.skip_align_auto then return end
+  local align = tonumber(gmcp("char.status.align"))
+  if align then filters.skip_evil, filters.skip_good = align < -500, align > 500 end
+end
+
+-- nil if conwall would take it, otherwise why not
+local function skipReason(m)
+  if m.dead then return "already dead" end
+  if m.left or m.came then return "moved" end
+  if m.attacked then return "already attacked" end
+  if filters.skip_evil and evil(m) then return "evil" end
+  if filters.skip_good and good(m) then return "good" end
+  if filters.skip_neutral and not evil(m) and not good(m) then return "neutral" end
+  if filters.skip_sanctuary and sanc(m) then return "sanctuary" end
+  if m.rank and (m.rank[3] < filters.min_level or m.rank[4] > filters.max_level) then return "out of level range" end
+  return nil
+end
+
+---------------------------------------------------------------------------
+-- Drawing
+---------------------------------------------------------------------------
+local draw
+local function moveTo(win, obj, x, y)
+  WindowPosition(win, x, y, 0, miniwin.create_absolute_location)
+  if obj.windowinfo then obj.windowinfo.window_left, obj.windowinfo.window_top = x, y end
+end
+-- a position saved on a larger screen (or over remote desktop) is pulled back into view; the saved one is left as it was
+local function keepOnScreen(win, obj)
+  local maxW, maxH = tonumber(GetInfo(281)) or 0, tonumber(GetInfo(280)) or 0
+  if maxW <= 0 or maxH <= 0 then return end
+  local x, y, w = tonumber(WindowInfo(win, 10)) or 0, tonumber(WindowInfo(win, 11)) or 0, tonumber(WindowInfo(win, 3)) or 0
+  local nx = math.max(0, math.min(x, maxW - math.min(w, maxW)))
+  local ny = math.max(0, math.min(y, maxH - 40))
+  if nx ~= x or ny ~= y then moveTo(win, obj, nx, ny) end
+end
+-- show it, on screen and in front
+local makeWindow                                -- set below
+local function popUp()
+  local fresh = not W
+  makeWindow(); W:show(); keepOnScreen(WIN, W); W:bring_to_front()
+  if fresh then draw() end
+end
+local resetHelp                                  -- set below, with the help window
+local function resetPosition()
+  popUp()                                       -- it may have been closed
+  if W.width ~= 380 then W:resize(380, W.height) end
+  moveTo(WIN, W, 0, 0)
+  W:show(); W:bring_to_front(); draw()
+  resetHelp()
+  movewindow.save_state(WIN)
+  SetVariable("themed_miniwindow_width" .. WIN, "380")
+  say("Window moved to the top left corner.")
+end
+local function rgb(r, g, b) return r + g * 256 + b * 65536 end
+local function mixC(c1, c2, t)
+  local function split(c) return c % 256, math.floor(c / 256) % 256, math.floor(c / 65536) % 256 end
+  local r1, g1, b1 = split(c1); local r2, g2, b2 = split(c2)
+  return rgb(math.floor(r1 + (r2 - r1) * t), math.floor(g1 + (g2 - g1) * t), math.floor(b1 + (b2 - b1) * t))
+end
+local function palette()
+  local bg = (Theme and Theme.PRIMARY_BODY) or rgb(24, 24, 32)
+  local tx = (Theme and Theme.BODY_TEXT) or rgb(220, 220, 220)
+  return { bg = bg, text = tx, muted = mixC(tx, bg, 0.5), panel = mixC(bg, tx, 0.09), edge = mixC(bg, tx, 0.28), hot = mixC(bg, tx, 0.2),
+           gold = rgb(235, 185, 70), green = rgb(90, 200, 115), red = rgb(235, 90, 80), blue = rgb(120, 190, 255) }
+end
+local function tw(font, s) return WindowTextWidth(WIN, font, s) end
+local function text(font, s, x, y, c, maxx) WindowText(WIN, font, s, x, y, maxx or 0, 0, c, false) end
+local function rect(op, x1, y1, x2, y2, c) WindowRectOp(WIN, op, x1, y1, x2, y2, c) end
+local function hotspot(id, x1, y1, x2, y2, fn, tip, hand)
+  WindowAddHotspot(WIN, id, x1, y1, x2, y2, "", "", "", "", fn, tip or "", hand and 1 or 0, 0)
+  ui.spots[#ui.spots + 1] = id
+end
+
+local function toolbar(P, x, y, right)
+  local rows = { {} }
+  local function button(id, label, color, tip, lit)
+    local row = rows[#rows]
+    row[#row + 1] = { id = id, label = label, color = color, tip = tip, lit = lit, w = tw(FONT_B, label) + 10 }
+  end
+  local function toggle(id, label, on, tip) button(id, label, on and P.green or P.muted, tip, on) end
+  button("b_consider", "Consider", P.blue, "consider all")
+  local cap = filters.max_room_count or 0
+  button("b_all", cap > 0 and ("Attack " .. cap) or "Attack all", P.gold, "conwall, or type " .. (GetVariable("conw_prefix") or "") .. "0: '" .. opts.command .. "' on " .. (cap > 0 and ("up to " .. cap .. " of the") or "all the") .. " mobs that pass the filters")
+  button("b_max", "Max", P.gold, "Set how many mobs that attacks at once (" .. (cap > 0 and cap or "no limit") .. ")", cap > 0)
+  -- with the whole plugin off (conw off) this same button says so, and turns it back on
+  if opts.enabled then toggle("b_auto", "Auto", opts.auto, "Automatic consider on or off (the list and Consider still work when it is off)")
+  else toggle("b_auto", "Off", false, "The plugin is off (conw off). Click to turn it on.") end
+  toggle("b_entry", "Entry", opts.auto and opts.entry, "Consider when you enter a room")
+  toggle("b_kill", "Kill", opts.auto and opts.kill, "Consider after a kill")
+  toggle("b_combatend", "Combat", opts.combatend and opts.auto, "Consider when a fight ends")
+  toggle("b_misc", "Misc", opts.auto and opts.misc, "Consider when a mob flees or appears")
+  local function skip(id, label, on, what)
+    button(id, label, on and P.red or P.muted, "Attack all: " .. (on and "skipping " or "including ") .. what .. " (click to change)", on)
+  end
+  skip("b_skip_evil", "Evil", filters.skip_evil, "evil mobs")
+  skip("b_skip_good", "Good", filters.skip_good, "good mobs")
+  skip("b_skip_neutral", "Neut", filters.skip_neutral, "neutral mobs")
+  skip("b_skip_sanctuary", "Sanc", filters.skip_sanctuary, "mobs with sanctuary")
+  button("b_levels", string.format("%+d..%+d", filters.min_level, filters.max_level), P.text, "Level range for Attack all (click to change)")
+
+  -- each button is as wide as its label; they flow and wrap with the same space between all of them
+  local bx, h = x, lh + 6
+  for _, row in ipairs(rows) do
+    for _, btn in ipairs(row) do
+      if bx > x and bx + btn.w > right then bx, y = x, y + h + 3 end
+      rect(2, bx, y, bx + btn.w, y + h, btn.lit and P.hot or P.panel)
+      rect(1, bx, y, bx + btn.w, y + h, btn.lit and btn.color or P.edge)
+      text(FONT_B, btn.label, bx + 5, y + 3, btn.color)
+      hotspot(btn.id, bx, y, bx + btn.w, y + h, "cw_button", btn.tip, true)
+      bx = bx + btn.w + 3
+    end
+  end
+  return y + h + 4
+end
+
+local function render()
+  local P = palette()
+  local left, top, right, bottom = W.bodyleft, W.bodytop, W.bodyright, W.bodybottom
+  for _, id in ipairs(ui.spots) do WindowDeleteHotspot(WIN, id) end
+  ui.spots, ui.rows = {}, {}
+  rect(2, left, top, right + 1, bottom + 1, P.bg)
+  hotspot("z_body", left, top, right, bottom, "cw_body", "")      -- "z_": where hotspots overlap, the earlier name wins
+  WindowScrollwheelHandler(WIN, "z_body", "cw_wheel")
+  local x = left + PAD
+  local y = toolbar(P, x, top + 4, right - PAD)
+  WindowLine(WIN, x, y - 3, right - PAD, y - 3, P.edge, 0, 1)
+  ui.listTop = y
+  local rowH = lh + 3
+  if notice then text(FONT, notice, x, y + 2, P.muted, right - PAD); return y + rowH end
+  if #mobs == 0 then text(FONT, opts.enabled and "Nothing here." or "Consider Window is off.", x, y + 2, P.muted, right - PAD); return y + rowH end
+  local room_ = math.max(1, math.floor((bottom - y - 2) / rowH))
+  ui.top = math.max(0, math.min(ui.top, #mobs - room_))
+  for i = ui.top + 1, math.min(#mobs, ui.top + room_) do
+    local m = mobs[i]
+    local ry = y + (i - ui.top - 1) * rowH
+    local gone, skipped = not present(m), skipReason(m) ~= nil
+    local font = gone and FONT_S or ((m.aimed or not skipped) and FONT_B or FONT)
+    if m.aimed and not gone then rect(2, x - 2, ry, right - PAD, ry + rowH, P.hot) elseif i % 2 == 0 then rect(2, x - 2, ry, right - PAD, ry + rowH, P.panel) end
+    local num = tostring(i)
+    text(FONT, num, x + tw(FONT, "00") - tw(FONT, num), ry + 1, P.muted)
+    local cx = x + tw(FONT, "00") + 6
+    if not gone and (m.aimed or m.attacked) then text(FONT_B, "\215", cx, ry + 1, m.aimed and P.red or P.green) end
+    cx = cx + tw(FONT_B, "\215") + 4
+    if opts.flags then
+      if sanc(m) then text(FONT_B, "W", cx, ry + 1, rgb(255, 255, 255)) end
+      cx = cx + tw(FONT_B, "W") + 2
+      if evil(m) then text(FONT_B, "R", cx, ry + 1, P.red) elseif good(m) then text(FONT_B, "G", cx, ry + 1, P.gold) end
+      cx = cx + tw(FONT_B, "W") + 5
+    end
+    local range = m.dead and "dead" or (m.left and "left" or (m.came and "came" or (m.rank and m.rank[1] or "")))
+    local rw = tw(FONT, range)
+    local limit = right - PAD - rw - 8
+    if present(m) and m.pct < 100 then
+      local full = math.min(tw(font, m.name), limit - cx)
+      rect(2, cx, ry + 1, cx + math.floor(full * math.max(0, m.pct) / 100), ry + rowH - 1, rgb(110, 35, 35))
+    end
+    text(font, m.name, cx, ry + 1, (gone or (skipped and not m.attacked and not m.aimed)) and P.muted or P.text, limit)
+    text(FONT, range, right - PAD - rw - 2, ry + 1, (m.rank and not gone) and ColourNameToRGB(m.rank[2]) or P.muted)
+    ui.rows[i] = true
+    local why = skipReason(m)
+    hotspot("row" .. i, x - 2, ry, right - PAD, ry + rowH, "cw_row",
+      (m.line or m.name) .. (m.rank and (" (" .. m.rank[1] .. ")") or "") .. (why and ("\nAttack all skips it: " .. why) or "")
+      .. "\n\nClick (or type " .. numberPrefix() .. i .. "): " .. opts.command .. " " .. tostring(m.index) .. "." .. m.keyword .. "\nRight-click for more", true)
+    WindowScrollwheelHandler(WIN, "row" .. i, "cw_wheel")
+  end
+  return y + #mobs * rowH
+end
+
+draw = function()
+  if drawing or not (W and WindowInfo(WIN, 1)) then return end
+  drawing = true                              -- resize() draws again through its callback
+  local ok, err = pcall(function()
+    autoAlign()
+    local title = "Consider (" .. opts.command:gsub("@", "@@") .. ")"
+    local bottom = render()
+    if opts.fit then
+      local limit = tonumber(GetInfo(280)) or 0
+      local want = bottom + 4 + (WindowInfo(WIN, 4) - W.bodybottom)
+      if limit > 0 then want = math.min(want, limit) end
+      if want ~= W.height then W:resize(W.width, want); render() end
+    end
+    W:dress_window(title)
+  end)
+  drawing = false
+  if not ok then error(err, 0) end
+  if BufferedRepaint then BufferedRepaint() else Redraw() end
+end
+
+---------------------------------------------------------------------------
+-- The list's font
+---------------------------------------------------------------------------
+local function defaultFont() return utils.getfontfamilies().Dina and "Dina" or "Courier New" end
+local function applyFont()
+  local name = GetVariable("conw_font")
+  if not name or name == "" or not utils.getfontfamilies()[name] then name = defaultFont() end
+  local size = tonumber(GetVariable("conw_font_size")) or 8
+  WindowFont(WIN, FONT, name, size)
+  WindowFont(WIN, FONT_B, name, size, true)
+  WindowFont(WIN, FONT_S, name, size, false, false, false, true)
+  lh = WindowFontInfo(WIN, FONT, 1) + 1
+  return name, size
+end
+local fontChanged = function() end          -- the help window sets this
+local function setFont(name, size)
+  SetVariable("conw_font", name); SetVariable("conw_font_size", tostring(math.max(6, math.min(32, math.floor(size)))))
+  local n, sz = applyFont()
+  say("Font: " .. n .. " " .. sz .. ".")
+  draw()
+  fontChanged()
+end
+local function currentFont()
+  local name = GetVariable("conw_font")
+  return (name and name ~= "" and name) or defaultFont(), tonumber(GetVariable("conw_font_size")) or 8
+end
+local function chooseFont()
+  local name, size = currentFont()
+  local picked = utils.fontpicker(name, size)
+  if picked then setFont(picked.name, picked.size) end
+end
+
+makeWindow = function()
+  if W then return end
+  local old = "mw_conw" .. GetPluginID()           -- where the previous version's window was
+  W = ThemedBasicWindow(WIN, tonumber(GetVariable(old .. "_windowx")) or 200, tonumber(GetVariable(old .. "_windowy")) or 120, 380, 200, "Consider", "center", true, 1, function() draw() end, function() draw() end, function() W = nil end,
+    nil, nil, true)
+  applyFont()
+  local function add(label, fn) table.insert(W.menu_table, label); table.insert(W.menu_handlers, fn) end
+  add("Fit height to the room (on/off)", function() opts.fit = not opts.fit; saveSettings(); draw() end)
+  add("Show flags (on/off)", function() opts.flags = not opts.flags; saveSettings(); draw() end)
+  add("Skip my alignment automatically (on/off)", function() cw_allOptions("", "", { "SkipAlignAuto" }) end)
+  add("Set default command...", function()
+    local s = utils.inputbox("Command used when you click a mob:", "Default command", opts.command)
+    if s and s:match("%S") then opts.command = s:match("^%s*(.-)%s*$"); saveSettings(); draw() end
+  end)
+  add("Choose font...", chooseFont)
+  add("Larger text", function() local n, sz = currentFont(); setFont(n, sz + 1) end)
+  add("Smaller text", function() local n, sz = currentFont(); setFont(n, sz - 1) end)
+  add("Default font", function() setFont(defaultFont(), 8) end)
+  add("Reset window position", resetPosition)
+  add("Help", function() cw_command("", "", { "help" }) end)
+end
+
+---------------------------------------------------------------------------
+-- Considering
+---------------------------------------------------------------------------
+-- a consider still on its way is no longer wanted: its lines are still read (and hidden), then thrown away
+local function discardPending() if pending then pending.discard, pending.again = true, false end end
+local function showNotice(msg) discardPending(); notice, mobs, ui.top = msg, {}, 0; draw() end
+
+local function consider()
+  if not opts.enabled then return end
+  if ignore[room("room.info.zone")] then showNotice("Ignoring the area " .. room("room.info.zone") .. "."); return end
+  if room("room.info.details"):find("safe") then showNotice("Safe room."); return end
+  -- one at a time; if more is asked for meanwhile, read once more afterwards. A lost end marker expires.
+  if pending and os.time() - pending.at < 5 then pending.again = true; return end
+  listRoom = room("room.info.num")
+  pending = { list = {}, at = os.time() }
+  loadSaved(room("room.info.zone"))
+  EnableTriggerGroup("cw_consider", true)
+  SendNoEcho("consider all")
+  SendNoEcho("echo {consider_end}")
+end
+
+function cw_considerLine(name, line, wc)
+  local rank = RANKS[name]
+  if not pending or not rank or not wc[2] or wc[2] == "" then return end
+  pending.list[#pending.list + 1] = newMob(wc[2], rank, wc[1], line)
+end
+
+function cw_considerEnd()
+  EnableTriggerGroup("cw_consider", false)
+  if not pending then return end
+  local again = pending.again
+  if pending.discard then
+    pending = nil
+    if again then consider() end
+    return
+  end
+  mobs, notice, pending, attackSeq, ui.top = pending.list, nil, nil, 0, 0
+  renumber()
+  draw()
+  if again then consider() end
+end
+
+function cw_autoConsider() if opts.auto then consider() end end
+
+function cw_roomStart() roomLines = 0; EnableTriggerGroup("cw_room", true) end
+function cw_roomLine()
+  roomLines = roomLines + 1
+  if roomLines > 200 then EnableTriggerGroup("cw_room", false) end      -- the closing tag never came
+end
+function cw_roomEnd()
+  EnableTriggerGroup("cw_room", false)
+  local here = room("room.info.num")
+  if not (opts.enabled and opts.auto and opts.entry) then
+    -- the list was asked for by hand: keep it until you are somewhere else
+    if here ~= listRoom then discardPending(); mobs, notice = {}, nil; draw() end
+    return
+  end
+  if roomLines > 0 then
+    if pending then pending.discard = true end           -- what is on its way was asked for in the last room
+    consider()
+  else discardPending(); mobs, notice, listRoom = {}, nil, here; draw() end
+end
+
+---------------------------------------------------------------------------
+-- Attacking
+---------------------------------------------------------------------------
+local function target(m)
+  if opts.mode == "pro" then return m.index .. " " .. m.keyword end
+  if opts.mode == "cast" then return "'" .. m.index .. "." .. m.keyword .. "'" end
+  return m.index .. ".'" .. m.keyword .. "'"
+end
+local function attack(m, command)
+  attackSeq = attackSeq + 1
+  m.attacked, m.seq = true, attackSeq
+  local cmd = (command or opts.command) .. " " .. target(m)
+  info(cmd)
+  Execute(cmd)
+end
+
+local attackAll
+function cw_number(name, line, wc)
+  -- 0 (or prefix0) is "attack all"; in a note or pager it is just typing
+  if wc[1] == "0" and state ~= 5 and state ~= 6 and state ~= 7 then
+    local arg = wc[2] ~= "" and wc[2] or nil
+    if arg and arg:match("^%d+$") then attackAll(nil, tonumber(arg)) else attackAll(arg) end     -- "0 3": three of them
+    return
+  end
+  local m = mobs[tonumber(wc[1])]
+  -- not ours: a number with no mob behind it (or typed in a note or pager) goes to the game as typed
+  -- with a prefix the line was clearly meant for this window, so it is never sent to the game
+  if state == 5 or state == 6 or state == 7 then Send(line); return end
+  if not opts.enabled or not m then
+    if numberPrefix() == "" then Send(line) else say("There is no mob " .. wc[1] .. " in the list.") end
+    return
+  end
+  attack(m, wc[2] ~= "" and wc[2] or nil)
+  draw()
+end
+
+-- max: how many mobs at most this time; nil uses MaxRoomCount, and 0 means no limit
+attackAll = function(command, max)
+  command = command or opts.command
+  -- always answered, even with error messages off: silence looks like the request was lost
+  if not opts.enabled then say("Attack all: nothing sent, Consider Window is off (conw on)."); return end
+  if #mobs == 0 then say("Attack all: nothing sent. " .. (notice or "There are no mobs in the list (conw reads the room again).")); return end
+  autoAlign()
+  local valid, reasons, order = {}, {}, {}
+  for _, m in ipairs(mobs) do
+    local why = skipReason(m)
+    if why then
+      info("Skipping " .. why .. ": " .. m.name)
+      if not reasons[why] then reasons[why] = 0; order[#order + 1] = why end
+      reasons[why] = reasons[why] + 1
+    else valid[#valid + 1] = m end
+  end
+  if #valid == 0 then
+    local parts = {}
+    for _, why in ipairs(order) do parts[#parts + 1] = reasons[why] .. " " .. why end
+    say("Attack all: nothing sent, all " .. #mobs .. " mobs skipped (" .. table.concat(parts, ", ") .. ").")
+    return
+  end
+  local maxAoe, minAoe = filters.max_aoe_count, filters.min_aoe_count
+  local cap = max or filters.max_room_count or 0
+  if cap <= 0 then cap = #valid end
+  -- the area attack hits everything here, so it is only for when that is within the limit
+  if maxAoe > 0 and #mobs == #valid and #valid >= minAoe and #valid <= maxAoe and #valid <= cap then
+    for _, m in ipairs(valid) do m.attacked = true end
+    Execute(filters.aoe_command)
+    Execute(command)
+  else
+    local count = math.min(#valid, cap)
+    -- with too many for the area attack, first thin them out to the number it can take
+    if maxAoe > 0 and cap >= maxAoe and #valid > maxAoe and #mobs == #valid then count = math.min(#valid - maxAoe, count) end
+    info("Attacking " .. count .. " targets.")
+    -- last first, so the numbers of the earlier ones still hold when each is attacked
+    for i = #valid, #valid - count + 1, -1 do attack(valid[i], command) end
+  end
+  draw()
+end
+function cw_all(name, line, wc) attackAll(nil, wc and tonumber(wc[1])) end
+
+function cw_notify(name, line, wc)
+  local typed = wc[1]
+  local num = tonumber(typed:match("^'?(%d+)%.")) or tonumber(typed:match("^(%d+) ")) or 1
+  local kw = typed:gsub("^'?%d*[%. ]?'?", ""):gsub("'$", "")
+  for _, m in ipairs(mobs) do
+    if present(m) and m.index == num and answersTo(m, kw) then
+      attackSeq = attackSeq + 1; m.attacked, m.seq = true, attackSeq; draw(); return
+    end
+  end
+  warn("No mob here matches " .. typed .. ".")
+end
+
+-- change or forget (keyword "") a mob's keyword, in the database and in the list
+local function setKeyword(m, keyword)
+  keyword = keyword:match("^%s*(.-)%s*$")
+  local zone = room("room.info.zone")
+  if zone == "" then warn("The area is not known yet, so nothing was saved."); return end
+  if keyword == "" then
+    local row = savedRow(zone, m.name)
+    if not row then say("There is no saved keyword for " .. m.name .. "."); return end
+    if not row.own and utils.msgbox("Forget the keyword '" .. row.keyword .. "' for " .. m.name
+        .. "?\n\nIt is shared by all your characters and Search and Destroy.", "Forget keyword", "yesno", "?", 2) ~= "yes" then return end
+  end
+  if not storeKeyword(zone, m.name, keyword) then return end
+  loadSaved(zone)
+  for _, o in ipairs(mobs) do
+    if o.name:lower() == m.name:lower() then o.keyword = saved[o.name:lower()] or keywordFor(o.name) end
+  end
+  say(keyword == "" and ("Saved keyword forgotten for " .. m.name .. ".") or ("Keyword for " .. m.name .. " is now '" .. keyword .. "'."))
+  renumber()
+  draw()
+end
+local function askKeyword(m)
+  -- read it again first: Search and Destroy may have changed it since the list was made
+  local zone = room("room.info.zone")
+  if loadSaved(zone) and saved[m.name:lower()] then m.keyword = saved[m.name:lower()] end
+  local shown = m.keyword
+  local s = utils.inputbox("Keyword for " .. m.name .. " (saved in SnDdb.db, also used by Search and Destroy). Empty forgets the saved one.",
+    "Mob keyword", m.keyword)
+  if s and s:match("^%s*(.-)%s*$") ~= shown then setKeyword(m, s) end      -- OK on an untouched box writes nothing
+end
+
+---------------------------------------------------------------------------
+-- What happens to the mobs
+---------------------------------------------------------------------------
+local function lowerFirst(s) return (s:gsub("^%u", string.lower)) end
+
+function cw_kill(name, line, wc)
+  local dead = lowerFirst(wc[1])
+  local best, bestScore
+  for i, m in ipairs(mobs) do
+    local n = lowerFirst(m.name)
+    if present(m) and dead:sub(1, #n) == n then
+      -- the longest name that fits, then the one being fought, then the oldest attack, then the list order
+      local score = #n * 1e9 + (m.aimed and 5e8 or 0) + (m.attacked and (4e8 - m.seq * 1e3) or 0) - i
+      if not bestScore or score > bestScore then best, bestScore = m, score end
+    end
+  end
+  if not best then return end
+  best.dead, best.aimed, best.pct = true, false, 0
+  renumber()
+  draw()
+end
+
+function cw_came(name, line, wc)
+  if not wc[1] or ignore[room("room.info.zone")] or pending then return end
+  loadSaved(room("room.info.zone"))
+  local m = newMob(wc[1], nil, "", line)
+  m.came = true
+  table.insert(mobs, 1, m)
+  notice = nil
+  renumber()
+  draw()
+end
+
+function cw_left(name, line, wc)
+  local who = lowerFirst(wc[1] or "")
+  local pick
+  for i = #mobs, 1, -1 do
+    local m = mobs[i]
+    if present(m) and lowerFirst(m.name) == who then
+      if m.came then table.remove(mobs, i); renumber(); draw(); return end      -- came and went: forget it
+      if not pick or (pick.attacked and not m.attacked) then pick = m end
+    end
+  end
+  if not pick then return end
+  pick.left, pick.aimed = true, false
+  renumber()
+  draw()
+end
+
+local function updateTarget()
+  local enemy = room("char.status.enemy")
+  if enemy == "" then
+    local changed = false
+    for _, m in ipairs(mobs) do if m.aimed then m.aimed, changed = false, true end end
+    if changed then draw() end
+    return
+  end
+  enemy = strip_colours(enemy):lower()
+  local pick
+  for _, m in ipairs(mobs) do
+    if present(m) and m.name:lower() == enemy then
+      if not pick or (m.aimed and not pick.aimed) or (m.attacked and not pick.aimed and (not pick.attacked or m.seq < pick.seq)) then pick = m end
+    end
+    end
+  local pct = tonumber(gmcp("char.status.enemypct")) or 100
+  if pick and pick.aimed and pick.pct == pct then return end
+  for _, m in ipairs(mobs) do m.aimed = false end
+  if pick then pick.aimed, pick.pct = true, pct end
+  draw()
+end
+
+function OnPluginBroadcast(msg, id, name, text_)
+  if state == -1 then state = 0; Send_GMCP_Packet("request char") end
+  if id ~= GMCP or text_ ~= "char.status" then return end
+  state = tonumber(gmcp("char.status.state")) or state
+  updateTarget()
+  if not tagsSent and (state == 3 or state == 4 or state == 8 or state == 9 or state == 11 or state == 12) then
+    SendNoEcho("tags roomchars on")
+    tagsSent = true
+  end
+  if state == 8 then inCombat = true
+  elseif state == 3 and inCombat then
+    inCombat = false
+    if opts.auto and opts.combatend then consider() end
+  end
+end
+
+---------------------------------------------------------------------------
+-- Mouse
+---------------------------------------------------------------------------
+local function rightClicked(flags) return bit.band(flags, miniwin.hotspot_got_rh_mouse) ~= 0 end
+
+local TOGGLES = { b_entry = "entry", b_kill = "kill", b_combatend = "combatend", b_misc = "misc" }
+local function setMax(n)
+  filters.max_room_count = math.max(0, n)
+  saveFilters()
+  say(n > 0 and ("Attack all now takes at most " .. n .. " mobs at a time.") or "Attack all now has no limit.")
+  draw()
+end
+local function askMax()
+  local s = utils.inputbox("Most mobs to attack at once (0 for no limit):", "Attack limit", tostring(filters.max_room_count or 0))
+  if not s then return end
+  local n = tonumber(s:match("^%s*(%d+)%s*$"))
+  if n then setMax(n) else say("'" .. s .. "' is not a number.") end
+end
+function cw_button(flags, id)
+  if rightClicked(flags) then W:right_click_menu(); return end
+  if id == "b_consider" then consider()
+  elseif id == "b_all" then cw_all()
+  elseif id == "b_max" then askMax()
+  elseif id == "b_auto" then cw_command("", "", { opts.enabled and "auto" or "on" })
+  elseif TOGGLES[id] then
+    local k = TOGGLES[id]
+    if not opts.auto then opts.auto, opts[k] = true, true else opts[k] = not opts[k] end
+    saveSettings(); configureTriggers(); draw()
+  elseif id == "b_levels" then
+    local s = utils.inputbox("Lowest and highest level difference to attack, for example -2 20", "Level range",
+      filters.min_level .. " " .. filters.max_level)
+    if not s then return end
+    local lo, hi = s:match("^%s*([+-]?%d+)%s*[%. ,to]+%s*([+-]?%d+)%s*$")
+    if not lo then say("'" .. s .. "' is not two numbers."); return end
+    filters.min_level, filters.max_level = math.min(tonumber(lo), tonumber(hi)), math.max(tonumber(lo), tonumber(hi))
+    saveFilters(); draw()
+  else
+    local key = id:match("^b_(skip_%a+)$")
+    if key then manualAlign(key); filters[key] = not filters[key]; saveFilters(); draw() end
+  end
+end
+
+function cw_row(flags, id)
+  local m = mobs[tonumber(id:match("^row(%d+)$"))]
+  if not m then return end
+  if not rightClicked(flags) then attack(m); draw(); return end
+  local items = { "Attack: " .. opts.command:gsub("|", "/"), "Attack with...", m.attacked and "Unmark as attacked" or "Mark as attacked",
+    "Copy keyword", haveDb() and "Change keyword..." or "^Change keyword (no SnDdb.db)", "-", "Bring To Front", "Send To Back" }
+  local acts = {
+    function() attack(m) end,
+    function()
+      local s = utils.inputbox("Command to use on " .. m.name .. ":", "Attack with", opts.command)
+      if s and s:match("%S") then attack(m, s) end
+    end,
+    function() m.attacked = not m.attacked end,
+    function() SetClipboard(m.index .. "." .. m.keyword) end,
+    function() askKeyword(m) end,
+    function() W:bring_to_front() end, function() W:send_to_back() end }
+  local r = tonumber(WindowMenu(WIN, WindowInfo(WIN, 14), WindowInfo(WIN, 15), "!" .. table.concat(items, "|")))
+  if r and acts[r] then acts[r](); draw() end
+end
+function cw_body(flags) if rightClicked(flags) then W:right_click_menu() end end
+function cw_wheel(flags) ui.top = ui.top + (bit.band(flags, 0x100) ~= 0 and 3 or -3); draw() end
+
+---------------------------------------------------------------------------
+-- Updating: only to a newer, complete copy of this plugin, and only after the current file is backed up
+---------------------------------------------------------------------------
+-- PLACEHOLDER: put the raw address of ConsiderWindow.xml between the quotes, for example
+-- "https://raw.githubusercontent.com/<owner>/<repository>/<branch>/<folder>/ConsiderWindow.xml"
+local UPDATE_URL = ""
+local updating = false
+-- nil and a reason unless the download is a whole, working copy of this plugin
+local function checkDownload(page)
+  if type(page) ~= "string" or not page:find('id="' .. GetPluginID() .. '"', 1, true) then return nil, "it is not this plugin" end
+  if not page:match("</muclient>%s*$") then return nil, "it is cut off" end
+  local version = tonumber(page:match('%sversion="([%d%.]+)"%s*>'))
+  if not version then return nil, "it has no version number" end
+  local code = page:match("<script>%s*<!%[CDATA%[(.-)%]%]>%s*</script>")
+  if not code or not loadstring(code) then return nil, "its script does not load" end
+  return version
+end
+local function writeFile(path, data)
+  local f, err = io.open(path, "wb")
+  if not f then return false, err end
+  local ok, why = f:write(data)
+  local closed, cwhy = f:close()
+  if not ok or not closed then return false, why or cwhy end
+  return true
+end
+local function reload()
+  -- a plugin cannot reload itself, so the world is asked to do it
+  local prefix = GetAlphaOption("script_prefix")
+  if prefix == "" then SetAlphaOption("script_prefix", "\\\\\\") end
+  Execute(GetAlphaOption("script_prefix") .. 'DoAfterSpecial(1, "ReloadPlugin(\'' .. GetPluginID() .. '\')", sendto.script)')
+  if prefix == "" then SetAlphaOption("script_prefix", "") end
+end
+function cw_updateGot(retval, page, status)
+  updating = false
+  if status ~= 200 then say("Update failed: the download did not work (" .. tostring(status) .. ")."); return end
+  local new, why = checkDownload(page)
+  if not new then say("Update failed: " .. why .. ". Nothing was changed."); return end
+  local current = tonumber(GetPluginInfo(GetPluginID(), 19)) or 0
+  if new <= current then say("Version " .. current .. " is up to date."); return end
+  local path = GetPluginInfo(GetPluginID(), 6)
+  local f = io.open(path, "rb")
+  if not f then say("Update failed: the current plugin file cannot be read."); return end
+  local old = f:read("*a"); f:close()
+  local backup = path .. ".bak"
+  local ok, err = writeFile(backup, old)
+  if not ok then say("Update failed: no backup could be written (" .. tostring(err) .. "). Nothing was changed."); return end
+  ok, err = writeFile(path, page)
+  if not ok then
+    writeFile(path, old)
+    say("Update failed while writing (" .. tostring(err) .. "). A copy of your version is in " .. backup); return
+  end
+  say("Updated from version " .. current .. " to " .. new .. ". Your old copy is in " .. backup .. ". Reloading; if the new version does not appear, reinstall the plugin.")
+  reload()
+end
+function cw_update()
+  if UPDATE_URL == "" then say("No update address has been set yet, so nothing was checked."); return end
+  if updating then say("Already checking."); return end
+  local ok, async = pcall(require, "async")
+  if not ok then say("Update failed: this client has no download support."); return end
+  updating = true
+  say("Checking for a newer version...")
+  async.doAsyncRemoteRequest(UPDATE_URL, cw_updateGot, "HTTPS", 30, function() updating = false; say("Update failed: the download timed out.") end)
+end
+
+---------------------------------------------------------------------------
+-- Commands
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+-- The help window. A row is { "command", "what it does" }, a paragraph is a plain string.
+---------------------------------------------------------------------------
+local HELP = {
+  { "Getting started", {
+    "The window lists the mobs in the room, rated by the game's consider command. Click a mob to attack it with your default command (shown in the title bar), or type its number. Type 0 to attack all of them that pass your filters, up to your limit (the Max button).",
+    { "conw", "Read the room again (sends consider all) and bring the window up." },
+    { "conw help   or   conw ?", "This window." },
+  } },
+  { "Attacking", {
+    { "<num>", "Use the default command on that mob. Example: 3" },
+    { "<num> <command>", "Use another command this once. One word only. Example: 3 bash" },
+    { "0   or   conwall", "Attack all: the default command on the mobs that pass the filters, up to your limit (MaxRoomCount). The commands are sent at once, from the bottom of the list up. When the area attack applies, AoeCommand and then the default command are sent instead, without targets. If nothing is sent, it says why." },
+    { "0 <n>   or   conwall <n>", "Attack at most n mobs this once. Example: conwall 3. 0 means no limit." },
+    { "0 <command>", "Attack all with another command this once (one word)." },
+    { "conw <command>", "Set the default command (starts as kill). Example: conw backstab. Letters, numbers, spaces, apostrophes, hyphens and underscores are allowed here." },
+    "A command that is, or starts with, one of this window's own words (such as kill, on, font or reset) cannot be set this way: right-click the window and pick Set default command.",
+    "Without a prefix, a number with no mob behind it goes to the game as typed.",
+    { "conw prefix <text>", "Put text before mob numbers, for when you already use numbers as aliases. conw prefix cw makes the commands cw3 and cw0. Up to 10 characters, no spaces or numbers." },
+    { "conw prefix none", "Back to plain numbers." },
+    { "conw prefix", "Show the current prefix." },
+    { "conw_notify_attack <target>", "Mark a mob that you attack some other way. Example, inside your own alias: conw_notify_attack 2.rat" },
+  } },
+  { "What the list shows", {
+    { "\215 red / green", "The mob you are fighting / one you have already attacked." },
+    { "W  R  G", "Sanctuary (white aura), evil (red aura), good (golden aura)." },
+    { "Bold name", "This mob passes the Attack all filters, or you are fighting it." },
+    { "Plain name", "Already attacked, so Attack all skips it." },
+    { "Gray name", "Attack all skips it. Point at the row to see why." },
+    { "Struck through", "Dead, or it left the room." },
+    { "Red bar", "Health left, as last seen, on a mob you are or were fighting." },
+    { "Right column", "Level difference from consider, in its color, or dead, left or came." },
+  } },
+  { "Mouse", {
+    { "Click a mob", "Attack it with the default command." },
+    { "Right-click a mob", "Attack, attack with another command, mark or unmark as attacked, copy its keyword, change its keyword, bring to front, send to back." },
+    { "Consider / Attack all", "Read the room again / attack the mobs that pass the filters. With a limit set, the second button says how many, such as Attack 5." },
+    { "Max", "Set how many mobs Attack all takes at once; 0 for no limit. Attacking again takes the next ones." },
+    { "Auto", "Turn all automatic consider on or off (green is on). The list, Consider and Attack all still work when it is off. After conw off the button reads Off; click it to turn the plugin back on." },
+    { "Entry Kill Combat Misc", "Turn each kind of automatic consider on or off (green is on). If all of it is off (conw auto), clicking one turns it back on and the other kinds return as they were set." },
+    { "Evil Good Neut Sanc", "Choose what Attack all skips (red is skipped)." },
+    { "-2..+20", "Click to set the level range for Attack all." },
+    { "Right-click the window", "Bring to front, send to back, minimize to the dock (with Window Dock), fit height to the room, show flags, skip by my alignment, set default command, fonts, reset position, help." },
+    { "Close button", "The button in the title bar closes the window. Attacking by number still works; type conw to bring it back." },
+    { "Fit height to the room", "In the right-click menu, on to start with: the window is as tall as the list needs. Turn it off to set the height yourself with the corner." },
+    { "Wheel, title, corner", "Scroll the list, drag the window, resize it." },
+  } },
+  { "Automatic consider", {
+    { "conw auto", "Turn all automatic consider on or off." },
+    { "conw entry", "When you enter a room (needs room tags, which the plugin turns on)." },
+    { "conw kill", "After a kill (when you receive experience)." },
+    { "conw combatend", "When a fight ends." },
+    { "conw misc", "When a mob flees or appears." },
+    "Each of these switches that one setting; they only act while conw auto is on. To start with, everything is on except After a kill, and the area bootcamp is ignored (conw IgnoreArea remove bootcamp to change that).",
+    { "conw IgnoreArea add <area>", "Never consider in this area. Use the area keyword, for example bootcamp." },
+    { "conw IgnoreArea remove <area>", "Consider there again." },
+    { "conw IgnoreArea list", "Show the ignored areas." },
+    "Nothing is considered in safe rooms.",
+  } },
+  { "Attack all filters", {
+    { "conwall options", "Show the filters." },
+    "Each Skip command switches its setting every time you type it; it takes no on or off. All of them start off.",
+    { "conwall options SkipEvil", "Skip evil mobs." },
+    { "conwall options SkipGood", "Skip good mobs." },
+    { "conwall options SkipNeutral", "Skip neutral mobs." },
+    { "conwall options SkipSanctuary", "Skip mobs with sanctuary." },
+    { "conwall options SkipAlignAuto", "Set SkipEvil and SkipGood from your own alignment: below -500 skips evil mobs, above 500 skips good mobs, in between skips neither. Changing SkipEvil or SkipGood by hand turns this off." },
+    { "conwall options MinLevel <n>", "Lowest level difference to attack (starts at -2)." },
+    { "conwall options MaxLevel <n>", "Highest level difference to attack (starts at 20). A mob's whole range must be inside these two." },
+    { "conwall options MaxRoomCount <n>", "Most mobs to attack in one go (starts at 5, 0 for no limit). The same setting as the Max button. The area attack is not used when there are more mobs than this." },
+    "Mobs already attacked, dead, or that came or left after the last consider are always skipped.",
+    "Area attack: it is used when AoeMaxCount is above 0, every mob in the list passes the filters, and there are at least AoeMinCount and at most AoeMaxCount of them, and no more than your limit. It sends AoeCommand and then your default command. With more mobs than AoeMaxCount, and a limit of at least AoeMaxCount (or no limit), Attack all instead attacks some of them one by one (no more than your limit) to bring the number down. After the room has been read again (conw), the next Attack all can use the area attack.",
+    { "conwall options AoeCommand <cmd>", "The area attack (starts as c ultrablast)." },
+    { "conwall options AoeMinCount <n>", "Fewest mobs for the area attack (starts at 5)." },
+    { "conwall options AoeMaxCount <n>", "Most mobs for it. -1 (the start) turns the area attack off." },
+  } },
+  { "Keywords", {
+    "The word that follows the mob's number is worked out from its name, or asked from Search and Destroy. With SnDdb.db in the MUSHclient folder, keywords saved there are used first.",
+    { "conw kw <num>", "Show the keyword used for that mob." },
+    { "conw kw <num> <keyword>", "Save a keyword (needs SnDdb.db, and an area Search and Destroy knows)." },
+    { "conw kw <num> -", "Forget the saved keyword. Asks first if all your characters share it." },
+    { "conw execute_mode skill", "Send the target as 2.'big rat' (the start)" },
+    { "conw execute_mode cast", "Send it as '2.big rat'" },
+    { "conw execute_mode pro", "Send it as 2 big rat" },
+    { "conw execute_mode", "Show the current mode." },
+  } },
+  { "Window and settings", {
+    { "conw show / conw hide", "Show or hide the window." },
+    { "conw on / conw off", "Turn the whole plugin on or off." },
+    { "conw reset", "Move the list to the top left corner at its normal width, and the help window there at its normal size." },
+    { "conw font", "Pick the font and size from a list." },
+    { "conw font <size>", "Change the size only. Example: conw font 11" },
+    { "conw font <name> [size]", "Choose a font by name. Example: conw font Consolas 10" },
+    { "conw font default", "Back to Dina 8. Dina only looks right at small sizes." },
+    { "conw flags", "Show or hide the W R G flags (starts on)." },
+    { "conw info", "Show each attack command sent for single mobs, and what Attack all skips (starts off)." },
+    { "conw error", "Warnings, such as no mob matching a target (starts on). Attack all answers even when this is off." },
+    { "conw options", "Show the current settings." },
+    { "conw update", "Download a newer version, if there is one; your file is backed up first. Does nothing until an update address has been set in the plugin file." },
+    "conw chng, from older versions, is no longer used.",
+  } },
+}
+
+local HWIN = "ConsiderHelp" .. GetPluginID()
+local HW
+local help = { top = 0, lines = {}, room = 1, spots = false }
+local helpDrawing = false
+
+local function htw(f, str) return WindowTextWidth(HWIN, f, str) end
+local function wrap(str, width)
+  local out, line = {}, ""
+  for word in str:gmatch("%S+") do
+    local try = line == "" and word or (line .. " " .. word)
+    if line ~= "" and htw(FONT, try) > width then out[#out + 1] = line; line = word else line = try end
+  end
+  out[#out + 1] = line
+  return out
+end
+
+local function helpLayout(width, P)
+  local lines, col = {}, 0
+  for _, section in ipairs(HELP) do
+    for _, r in ipairs(section[2]) do if type(r) == "table" then col = math.max(col, htw(FONT_B, r[1])) end end
+  end
+  col = math.min(col + 14, math.floor(width * 0.45))
+  local function add(x, str, font, color) lines[#lines + 1] = { { x = x, s = str, f = font, c = color } } end
+  for i, section in ipairs(HELP) do
+    if i > 1 then lines[#lines + 1] = {} end
+    add(0, section[1], FONT_B, P.gold)
+    for _, r in ipairs(section[2]) do
+      if type(r) == "string" then
+        for _, l in ipairs(wrap(r, width - 8)) do add(8, l, FONT, P.muted) end
+      else
+        local text_ = wrap(r[2], width - col)
+        add(8, r[1], FONT_B, P.blue)
+        local first = 1
+        if 8 + htw(FONT_B, r[1]) + 6 <= col then       -- room to start on the command's own line
+          local row = lines[#lines]
+          row[#row + 1] = { x = col, s = text_[1], f = FONT, c = P.text }
+          first = 2
+        end
+        for k = first, #text_ do add(col, text_[k], FONT, P.text) end
+      end
+    end
+  end
+  return lines
+end
+
+local function helpDraw()
+  if helpDrawing or not (HW and WindowInfo(HWIN, 1)) then return end
+  helpDrawing = true
+  local ok, err = pcall(function()
+    local P = palette()
+    local left, top, right, bottom = HW.bodyleft, HW.bodytop, HW.bodyright, HW.bodybottom
+    WindowRectOp(HWIN, 2, left, top, right + 1, bottom + 1, P.bg)
+    local sbw, rowH = 10, lh + 1
+    local lines = helpLayout(right - left - sbw - PAD * 2, P)
+    local room_ = math.max(1, math.floor((bottom - top - 6) / rowH))
+    help.room, help.max = room_, math.max(0, #lines - room_)
+    help.top = math.max(0, math.min(help.top, help.max))
+    help.lines = lines
+    for i = 1, room_ do
+      for _, seg in ipairs(lines[help.top + i] or {}) do
+        WindowText(HWIN, seg.f, seg.s, left + PAD + seg.x, top + 3 + (i - 1) * rowH, right - sbw, 0, seg.c, false)
+      end
+    end
+    -- "z_": the window's own hotspots come first where they overlap
+    if not help.spots then
+      WindowAddHotspot(HWIN, "z_help", left, top, right - sbw, bottom, "", "", "", "", "cw_helpClick", "", 0, 0)
+      WindowScrollwheelHandler(HWIN, "z_help", "cw_helpWheel")
+      WindowAddHotspot(HWIN, "bar", right - sbw, top, right, bottom, "", "", "cw_helpBar", "", "cw_helpBarUp", "Drag to scroll", 1, 0)
+      WindowDragHandler(HWIN, "bar", "cw_helpDrag", "cw_helpDragEnd", 0)
+      WindowScrollwheelHandler(HWIN, "bar", "cw_helpWheel")
+      help.spots = true
+    else
+      WindowMoveHotspot(HWIN, "z_help", left, top, right - sbw, bottom)
+      WindowMoveHotspot(HWIN, "bar", right - sbw, top, right, bottom)
+    end
+    if help.max > 0 then
+      local h = bottom - top
+      local th = math.max(16, math.floor(h * room_ / #lines))
+      help.track = { y = top, h = h, th = th }
+      WindowRectOp(HWIN, 2, right - sbw + 2, top, right, bottom, P.panel)
+      local ty = top + math.floor((h - th) * help.top / help.max)
+      WindowRectOp(HWIN, 2, right - sbw + 2, ty, right, ty + th, P.edge)
+    else help.track = nil end
+    HW:dress_window()
+  end)
+  helpDrawing = false
+  if not ok then error(err, 0) end
+  if BufferedRepaint then BufferedRepaint() else Redraw() end
+end
+
+local function fonts(win)
+  local name, size = currentFont()
+  if not utils.getfontfamilies()[name] then name = defaultFont() end
+  WindowFont(win, FONT, name, size)
+  WindowFont(win, FONT_B, name, size, true)
+end
+
+local function openHelp()
+  if not (HW and WindowInfo(HWIN, 1)) then
+    HW = ThemedBasicWindow(HWIN, 240, 120, 640, 480, "Consider Window help", "center", true, 1,
+      function() helpDraw() end, function() helpDraw() end, function() HW = nil; help.spots = false end, nil, nil, true)
+    help.spots = false
+  end
+  fonts(HWIN)
+  help.top = 0
+  HW:show(); keepOnScreen(HWIN, HW); HW:bring_to_front()
+  helpDraw()
+end
+local function closeHelp(delete)
+  if not HW then return end
+  if delete then HW:delete(); HW = nil; help.spots = false else HW:hide() end
+end
+resetHelp = function()
+  if not (HW and WindowInfo(HWIN, 1)) then
+    SetVariable("mw_" .. HWIN .. "_windowx", "0"); SetVariable("mw_" .. HWIN .. "_windowy", "0")
+    SetVariable("themed_miniwindow_width" .. HWIN, "640"); SetVariable("themed_miniwindow_height" .. HWIN, "480")
+    return
+  end
+  HW:resize(640, 480)
+  moveTo(HWIN, HW, 0, 0)
+  SetVariable("themed_miniwindow_width" .. HWIN, "640"); SetVariable("themed_miniwindow_height" .. HWIN, "480")
+  HW:bring_to_front()
+  helpDraw()
+end
+
+fontChanged = function() if HW and WindowInfo(HWIN, 1) then fonts(HWIN); helpDraw() end end
+local function helpScroll(to) help.top = to; helpDraw() end
+function cw_helpClick(flags) if bit.band(flags, miniwin.hotspot_got_rh_mouse) ~= 0 then HW:right_click_menu() end end
+function cw_helpWheel(flags) helpScroll(help.top + (bit.band(flags, 0x100) ~= 0 and 3 or -3)) end
+local function toMouse()
+  local t = help.track
+  if not t then return end
+  local y = WindowInfo(HWIN, 18) - WindowInfo(HWIN, 11) - t.y - t.th / 2
+  helpScroll(math.floor(math.max(0, math.min(1, y / math.max(1, t.h - t.th))) * help.max + 0.5))
+end
+function cw_helpBar(flags) if bit.band(flags, miniwin.hotspot_got_rh_mouse) ~= 0 then HW:right_click_menu() end end
+function cw_helpBarUp() end
+function cw_helpDrag() toMouse() end
+function cw_helpDragEnd() end
+
+local function onOff(v) return v and "yes" or "no" end
+
+function cw_command(name, line, wc)
+  local arg = (wc[1] or ""):match("^%s*(.-)%s*$")
+  local cmd, rest = arg:match("^(%S*)%s*(.-)$")
+  local low = cmd:lower()
+  if arg == "" then
+    popUp()
+    consider()
+  elseif low == "help" or low == "?" then
+    openHelp()
+  elseif low == "show" then popUp(); draw()
+  elseif low == "reset" then resetPosition()
+  elseif low == "update" then cw_update()
+  elseif low == "prefix" then
+    local new = rest:lower() == "none" and "" or rest
+    if rest == "" then say(numberPrefix() == "" and "No prefix: type the number alone. (conw prefix cw)" or ("Number prefix: " .. numberPrefix()))
+    elseif new:find("[%s%d]") or #new > 10 then say("A prefix is up to 10 characters, with no spaces or numbers.")
+    else
+      SetVariable("conw_prefix", new); setNumberAlias()
+      say(new == "" and "Prefix removed: type 3 to attack mob 3." or ("Type " .. new .. "3 to attack mob 3."))
+      draw()
+    end
+  elseif low == "font" then
+    local name, size = currentFont()
+    if rest == "" then chooseFont()
+    elseif rest:lower() == "default" then setFont(defaultFont(), 8)
+    elseif tonumber(rest) then setFont(name, tonumber(rest))
+    else
+      local fname, fsize = rest:match("^(.-)%s+(%d+)$")
+      fname = fname or rest
+      if utils.getfontfamilies()[fname] then setFont(fname, tonumber(fsize) or size)
+      else say("There is no font called '" .. fname .. "'. Type conw font to pick one from a list.") end
+    end
+  elseif low == "hide" then if W then W:hide() end
+  elseif low == "on" or low == "off" then
+    opts.enabled = low == "on"
+    if not opts.enabled then discardPending(); mobs, notice = {}, nil end
+    saveSettings(); configureTriggers(); say("Consider Window " .. low .. "."); draw()
+    if opts.enabled then popUp() end
+  elseif low == "auto" or low == "entry" or low == "kill" or low == "combatend" or low == "misc" or low == "info" or low == "error" then
+    local k = low == "error" and "errors" or low
+    opts[k] = not opts[k]
+    saveSettings(); configureTriggers(); say(low .. ": " .. onOff(opts[k])); draw()
+  elseif low == "flags" then opts.flags = not opts.flags; saveSettings(); say("Flags: " .. onOff(opts.flags)); draw()
+  elseif low == "options" then
+    for _, o in ipairs({ { "Enabled", onOff(opts.enabled) }, { "Auto consider", onOff(opts.auto) }, { "On entry", onOff(opts.entry) },
+        { "On kill", onOff(opts.kill) }, { "On combat end", onOff(opts.combatend) }, { "Misc", onOff(opts.misc) },
+        { "Command", opts.command }, { "Execute mode", opts.mode }, { "Flags in window", onOff(opts.flags) },
+        { "Info messages", onOff(opts.info) }, { "Error messages", onOff(opts.errors) } }) do
+      ColourNote("yellow", "", string.format("  %-18s ", o[1]), "white", "", o[2])
+    end
+    local areas = {}
+    for a in pairs(ignore) do areas[#areas + 1] = a end
+    table.sort(areas)
+    ColourNote("yellow", "", "  Ignored areas      ", "white", "", table.concat(areas, ", "))
+  elseif low == "execute_mode" then
+    local m = rest:lower()
+    if m == "skill" or m == "cast" or m == "pro" then opts.mode = m; saveSettings() end
+    say("Execute mode: " .. opts.mode)
+  elseif low == "ignorearea" then
+    local what, area = rest:match("^(%S*)%s*(.-)$")
+    what = what:lower()
+    if what == "add" and area ~= "" then ignore[area] = true; say("Ignoring " .. area .. ".")
+    elseif what == "remove" and area ~= "" then say((ignore[area] and "No longer ignoring " or "Was not ignoring ") .. area .. "."); ignore[area] = nil
+    else
+      local areas = {}
+      for a in pairs(ignore) do areas[#areas + 1] = a end
+      table.sort(areas)
+      say("Ignored areas: " .. (#areas > 0 and table.concat(areas, ", ") or "none"))
+    end
+    saveSettings()
+  elseif low == "kw" then
+    local num, kw = rest:match("^(%d+)%s*(.-)$")
+    local m = mobs[tonumber(num or "")]
+    if not m then say("Use: conw kw <num> <keyword>   (conw kw <num> - forgets the saved one)")
+    elseif kw == "" then say(m.name .. ": " .. m.keyword .. (saved[m.name:lower()] and " (saved)" or ""))
+    else setKeyword(m, kw == "-" and "" or kw) end
+  elseif low == "chng" then say("conw chng is no longer used; keywords come from Search and Destroy or the mob's name.")
+  elseif arg:match("^[%w%s'%-_]+$") then
+    opts.command = arg; saveSettings(); say("Default command: " .. arg); draw()
+  else say("Unknown command. See conw help.") end
+end
+
+local SKIPS = { skipevil = "skip_evil", skipgood = "skip_good", skipneutral = "skip_neutral", skipsanctuary = "skip_sanctuary", skipalignauto = "skip_align_auto" }
+local NUMBERS = { minlevel = "min_level", maxlevel = "max_level", aoemincount = "min_aoe_count", aoemaxcount = "max_aoe_count", maxroomcount = "max_room_count" }
+function cw_allOptions(name, line, wc)
+  local arg = (wc[1] or ""):match("^%s*(.-)%s*$")
+  local key, rest = arg:match("^(%S*)%s*(.-)$")
+  key = key:lower()
+  if key == "" then
+    for _, o in ipairs({ { "SkipEvil", onOff(filters.skip_evil) }, { "SkipGood", onOff(filters.skip_good) },
+        { "SkipNeutral", onOff(filters.skip_neutral) }, { "SkipSanctuary", onOff(filters.skip_sanctuary) },
+        { "SkipAlignAuto", onOff(filters.skip_align_auto) }, { "MinLevel", filters.min_level }, { "MaxLevel", filters.max_level },
+        { "AoeCommand", filters.aoe_command }, { "AoeMinCount", filters.min_aoe_count }, { "AoeMaxCount", filters.max_aoe_count },
+        { "MaxRoomCount", filters.max_room_count }, { "Command", opts.command } }) do
+      ColourNote("yellow", "", string.format("  %-14s ", o[1]), "white", "", tostring(o[2]))
+    end
+    return
+  elseif SKIPS[key] then
+    local k = SKIPS[key]; manualAlign(k); filters[k] = not filters[k]; say(arg .. ": " .. onOff(filters[k]))
+  elseif NUMBERS[key] and rest:match("^[+-]?%d+$") then
+    filters[NUMBERS[key]] = tonumber(rest); say(arg)
+  elseif key == "aoecommand" and rest ~= "" then filters.aoe_command = rest; say("AoeCommand: " .. rest)
+  else say("Unknown conwall option. See conw help."); return end
+  saveFilters()
+  draw()
+end
+
+---------------------------------------------------------------------------
+-- Plugin events
+---------------------------------------------------------------------------
+function OnPluginInstall()
+  loadSettings()
+  setNumberAlias()
+  makeWindow()
+  configureTriggers()
+  popUp()
+  draw()
+end
+function OnPluginConnect() tagsSent, pending, state = false, nil, -1; EnableTriggerGroup("cw_consider", false); configureTriggers() end
+function OnPluginDisconnect() tagsSent, pending, inCombat = false, nil, false; EnableTriggerGroup("cw_consider", false); mobs, notice = {}, nil; draw() end
+function OnPluginEnable() makeWindow(); configureTriggers(); popUp(); draw() end
+function OnPluginDisable() pending = nil; EnableTriggerGroup("cw_consider", false); if W then W:hide() end; W = nil; closeHelp(); HW = nil; help.spots = false end      -- the themed module deletes it on disable
+function OnPluginClose() closeHelp(true); if W then W:delete() end end
+function OnPluginSaveState() saveSettings() end
+function OnPluginThemeChange() draw(); fontChanged() end
+
+ConsiderTest = { mobs = function() return mobs end, opts = opts, filters = filters, pending = function() return pending end,
+                 stripName = stripName, skipReason = skipReason, ui = ui }
+]]>
+</script>
+</muclient>
