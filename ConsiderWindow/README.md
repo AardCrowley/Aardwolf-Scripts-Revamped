@@ -9,7 +9,7 @@ It has the same plugin ID as the old Consider Window, so your settings carry ove
 1. File > Plugins, select `Aardwolf_Consider_Window`, click Remove.
 2. Click Add and choose this new plugin.
 
-<a href="https://zipline.arcylix.net/u/VthUG4.png"><img src="https://zipline.arcylix.net/u/VthUG4.png" alt="Consider window" width="400"></a>
+<a href="images/consider-window.png"><img src="images/consider-window.png" alt="Consider window" width="400"></a>
 
 ### Using it
 

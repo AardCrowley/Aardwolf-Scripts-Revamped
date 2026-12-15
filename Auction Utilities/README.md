@@ -4,13 +4,13 @@ A window for the Aardwolf marketplace and auctions, with guardrails to help you 
 
 **Browse the market.** Type `lbid` and the list opens in its own window instead of scrolling past. Sort by any column, search by name, or filter to items ending soon, items with no bids, showcase items, items you're watching and items where you're the high bidder. Showcase items stay grouped at the top, and time left counts down as you watch.
 
-<a href="https://zipline.arcylix.net/u/Fua6l9.png"><img src="https://zipline.arcylix.net/u/Fua6l9.png" alt="Market list window" width="400"></a>
+<a href="images/market-list.png"><img src="images/market-list.png" alt="Market list window" width="400"></a>
 
 **Check out an item.** Click a row, or type `lbid <number>`, to see its full stats in a window sized to fit, along with when the auction ends. You can bid, proxy bid, buy out, watch the item or open its bid history from there. Clicking the number in an auction or market announcement opens it too.
 
-<a href="https://zipline.arcylix.net/u/WIDav9.png"><img src="https://zipline.arcylix.net/u/WIDav9.png" alt="Item info window" width="400"></a>
+<a href="images/item-info.png"><img src="images/item-info.png" alt="Item info window" width="400"></a>
 
-<a href="https://zipline.arcylix.net/u/R24HNY.png"><img src="https://zipline.arcylix.net/u/R24HNY.png" alt="Item history window" width="400"></a>
+<a href="images/item-history.png"><img src="images/item-history.png" alt="Item history window" width="400"></a>
 
 **Bid with confidence.** Bid prompts show the current bid and, for gold marketplace and regular auctions, fill in the minimum for you. Every bid made from the window is confirmed with the full amount written out, and you're warned if it's far above the current price.
 
